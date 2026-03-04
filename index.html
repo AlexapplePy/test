@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello World VK App</title>
+    <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Roboto', Helvetica, Arial, sans-serif;
+            background-color: var(--vkui--background_content, #ffffff);
+            color: var(--vkui--text_primary, #000000);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+            text-align: center;
+        }
+        h1 {
+            color: var(--vkui--accent, #0077FF);
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        p {
+            margin-bottom: 20px;
+            font-size: 16px;
+            line-height: 1.5;
+        }
+        .button {
+            background: var(--vkui--button_primary_background, #0077FF);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 10px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .button:active {
+            opacity: 0.8;
+        }
+        .info {
+            margin-top: 30px;
+            padding: 15px;
+            background: var(--vkui--background_secondary, #f0f2f5);
+            border-radius: 10px;
+            font-size: 14px;
+            max-width: 300px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1 id="greeting">Привет, Мир! 🌍</h1>
+    <p>Моё первое VK Mini App на GitHub Pages</p>
+    
+    <button class="button" onclick="showNotification()">Нажми меня!</button>
+    
+    <div class="info" id="userinfo">
+        Загрузка данных...
+    </div>
+
+    <script>
+        // Инициализация VK Bridge
+        vkBridge.send('VKWebAppInit');
+
+        // Получаем данные пользователя
+        vkBridge.send('VKWebAppGetUserInfo')
+            .then(data => {
+                document.getElementById('greeting').innerText = `Привет, ${data.first_name}! 👋`;
+                document.getElementById('userinfo').innerHTML = `
+                    <strong>ID:</strong> ${data.id}<br>
+                    <strong>Имя:</strong> ${data.first_name} ${data.last_name}<br>
+                    <strong>Город:</strong> ${data.city ? data.city.title : 'Не указан'}
+                `;
+            })
+            .catch(error => {
+                document.getElementById('userinfo').innerText = 'Доступ к данным не получен';
+                console.log('Ошибка:', error);
+            });
+
+        // Показываем уведомление при нажатии
+        function showNotification() {
+            vkBridge.send('VKWebAppShowSnackbar', { 
+                message: 'Ура! Ты нажал кнопку! 🎉' 
+            });
+        }
+    </script>
+</body>
+</html>
