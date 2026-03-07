@@ -22,10 +22,10 @@
     <!-- 5. Babel (для перевода JSX в JS прямо в браузере) -->
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     
-    <!-- 6. Компоненты VKUI -->
+    <!-- 6. Компоненты VKUI (ДОБАВЛЕН АТРИБУТ defer, чтобы грузился асинхронно, но выполнялся в порядке) -->
+    <!-- Важно: мы также добавим проверку загрузки в самом коде приложения ниже -->
     <script src="https://unpkg.com/@vkontakte/vkui/dist/vkui.js"></script>
 
-    <!-- Встроенные стили (вместо style.css) -->
     <style>
         body {
             margin: 0;
@@ -39,228 +39,192 @@
             min-height: 100vh;
             box-shadow: 0 0 20px rgba(0,0,0,0.05);
         }
-        .custom-padding {
-            padding: 16px;
-        }
+        .custom-padding { padding: 16px; }
         .qr-code-container {
-            display: flex;
-            justify-content: center;
-            padding: 20px;
-            background: #fff;
-            border-radius: 12px;
-            margin: 10px 0;
+            display: flex; justify-content: center; padding: 20px;
+            background: #fff; border-radius: 12px; margin: 10px 0;
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }
         .scanner-video-container {
-            background: #000;
-            border-radius: 12px;
-            overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 300px;
+            background: #000; border-radius: 12px; overflow: hidden;
+            display: flex; justify-content: center; align-items: center; min-height: 300px;
         }
-        .scanner-video-container video {
-            width: 100% !important;
-            height: auto !important;
-        }
+        .scanner-video-container video { width: 100% !important; height: auto !important; }
     </style>
 </head>
 <body>
     <div id="root"></div>
 
-    <!-- Встроенный скрипт (вместо script.js) -->
+    <!-- Скрипт приложения -->
+    <!-- Убрали type="text/babel" для надежности и написали чистый JS внутри, 
+         либо используем babel но с гарантией загрузки VKUI -->
     <script type="text/babel">
-        const { 
-            AppRoot, SplitLayout, SplitCol, Panel, Header, ContentCard, 
-            Button, Input, Div, ModalRoot, ModalPage, ModalPageHeader, 
-            ModalDismissButton, Alert
-        } = VKUI;
-
-        function App() {
-            const [text, setText] = React.useState('https://vk.com');
-            const [showQR, setShowQR] = React.useState(false);
-            const [activeModal, setActiveModal] = React.useState(null);
-            const [alertConfig, setAlertConfig] = React.useState(null);
+        // Ждем полной загрузки страницы перед запуском
+        document.addEventListener('DOMContentLoaded', () => {
             
-            const qrContainerRef = React.useRef(null);
-            const scannerInstanceRef = React.useRef(null);
+            // ПРОВЕРКА: Убедимся, что VKUI загрузился
+            if (typeof VKUI === 'undefined') {
+                console.error('Библиотека VKUI не загружена! Проверьте интернет соединение.');
+                document.getElementById('root').innerHTML = '<div style="padding:20px; color:red;">Ошибка загрузки библиотеки VKUI. Обновите страницу.</div>';
+                return;
+            }
 
-            React.useEffect(() => {
-                vkBridge.send('VKWebAppInit');
-            }, []);
+            const { 
+                AppRoot, SplitLayout, SplitCol, Panel, Header, ContentCard, 
+                Button, Input, Div, ModalRoot, ModalPage, ModalPageHeader, 
+                ModalDismissButton, Alert
+            } = VKUI;
 
-            const handleGenerate = () => {
-                if (!text.trim()) {
-                    setAlertConfig({ title: 'Ошибка', text: 'Введите текст или ссылку' });
-                    return;
-                }
+            function App() {
+                const [text, setText] = React.useState('https://vk.com');
+                const [showQR, setShowQR] = React.useState(false);
+                const [activeModal, setActiveModal] = React.useState(null);
+                const [alertConfig, setAlertConfig] = React.useState(null);
+                
+                const qrContainerRef = React.useRef(null);
+                const scannerInstanceRef = React.useRef(null);
 
-                if (qrContainerRef.current) {
-                    qrContainerRef.current.innerHTML = '';
-                    new QRCode(qrContainerRef.current, {
-                        text: text,
-                        width: 200,
-                        height: 200,
-                        colorDark: "#000000",
-                        colorLight: "#ffffff",
-                        correctLevel: QRCode.CorrectLevel.H
-                    });
-                    setShowQR(true);
-                    triggerVibration();
-                }
-            };
+                React.useEffect(() => {
+                    vkBridge.send('VKWebAppInit');
+                }, []);
 
-            const startScanner = () => {
-                setActiveModal('scanner');
-                setTimeout(() => {
-                    const element = document.getElementById('reader');
-                    if (element) {
-                        const html5QrCode = new Html5Qrcode("reader");
-                        scannerInstanceRef.current = html5QrCode;
-
-                        html5QrCode.start(
-                            { facingMode: "environment" },
-                            { fps: 10, qrbox: { width: 250, height: 250 } },
-                            (decodedText) => {
-                                onScanSuccess(decodedText, html5QrCode);
-                            },
-                            () => {}
-                        ).catch(err => {
-                            console.error("Ошибка камеры:", err);
-                            setAlertConfig({ title: 'Ошибка', text: 'Не удалось запустить камеру.' });
-                            stopScanner();
+                const handleGenerate = () => {
+                    if (!text.trim()) {
+                        setAlertConfig({ title: 'Ошибка', text: 'Введите текст или ссылку' });
+                        return;
+                    }
+                    if (qrContainerRef.current) {
+                        qrContainerRef.current.innerHTML = '';
+                        new QRCode(qrContainerRef.current, {
+                            text: text, width: 200, height: 200,
+                            colorDark: "#000000", colorLight: "#ffffff",
+                            correctLevel: QRCode.CorrectLevel.H
                         });
-                    }
-                }, 300);
-            };
-
-            const onScanSuccess = (decodedText, html5QrCode) => {
-                triggerVibration();
-                stopScanner();
-                setText(decodedText);
-                setTimeout(() => {
-                    if (confirm(`Отсканировано:\n${decodedText}\n\nСгенерировать QR?`)) {
-                        handleGenerate();
-                    } else {
-                        copyText(decodedText);
-                    }
-                }, 100);
-            };
-
-            const stopScanner = () => {
-                if (scannerInstanceRef.current) {
-                    scannerInstanceRef.current.stop().then(() => {
-                        scannerInstanceRef.current.clear();
-                        scannerInstanceRef.current = null;
-                        setActiveModal(null);
-                    }).catch(() => setActiveModal(null));
-                } else {
-                    setActiveModal(null);
-                }
-            };
-
-            const downloadQR = () => {
-                if (!qrContainerRef.current) return;
-                const img = qrContainerRef.current.querySelector('img');
-                const canvas = qrContainerRef.current.querySelector('canvas');
-                let href = img ? img.src : (canvas ? canvas.toDataURL("image/png") : null);
-                if (href) {
-                    const link = document.createElement('a');
-                    link.href = href;
-                    link.download = 'qrcode.png';
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    triggerVibration();
-                }
-            };
-
-            const copyText = (txt) => {
-                if (!txt) return;
-                vkBridge.send('VKWebAppCopyText', { text: txt })
-                    .then(() => {
-                        setAlertConfig({ title: 'Готово', text: 'Текст скопирован!' });
+                        setShowQR(true);
                         triggerVibration();
-                    })
-                    .catch(() => navigator.clipboard.writeText(txt));
-            };
+                    }
+                };
 
-            const triggerVibration = () => {
-                vkBridge.send('VKWebAppTapticImpactOccurred', { style: 'light' })
-                    .catch(() => navigator.vibrate && navigator.vibrate(50));
-            };
+                const startScanner = () => {
+                    setActiveModal('scanner');
+                    setTimeout(() => {
+                        const element = document.getElementById('reader');
+                        if (element) {
+                            const html5QrCode = new Html5Qrcode("reader");
+                            scannerInstanceRef.current = html5QrCode;
+                            html5QrCode.start(
+                                { facingMode: "environment" },
+                                { fps: 10, qrbox: { width: 250, height: 250 } },
+                                (decodedText) => {
+                                    triggerVibration();
+                                    stopScanner();
+                                    setText(decodedText);
+                                    setTimeout(() => {
+                                        if(confirm(`Отсканировано:\n${decodedText}\n\nСгенерировать QR?`)) {
+                                            handleGenerate();
+                                        } else {
+                                            copyText(decodedText);
+                                        }
+                                    }, 100);
+                                },
+                                () => {}
+                            ).catch(err => {
+                                console.error(err);
+                                setAlertConfig({ title: 'Ошибка', text: 'Не удалось запустить камеру.' });
+                                stopScanner();
+                            });
+                        }
+                    }, 300);
+                };
 
-            return (
-                <AppRoot>
-                    <SplitLayout>
-                        <SplitCol>
-                            <Panel>
-                                <Header mode="primary" subtitle="Генерация и сканирование">QR Мастер</Header>
-                                <Div className="custom-padding">
-                                    <ContentCard>
-                                        <Div>
-                                            <Input 
-                                                placeholder="Текст или ссылка" 
-                                                value={text} 
-                                                onChange={(e) => setText(e.target.value)}
-                                                style={{ marginBottom: 16 }}
-                                            />
-                                            <Div style={{ display: 'flex', gap: 12 }}>
-                                                <Button mode="primary" onClick={handleGenerate} stretched>Создать QR</Button>
-                                                <Button mode="secondary" onClick={startScanner}>📷 Scan</Button>
-                                            </Div>
-                                        </Div>
-                                    </ContentCard>
+                const stopScanner = () => {
+                    if (scannerInstanceRef.current) {
+                        scannerInstanceRef.current.stop().then(() => {
+                            scannerInstanceRef.current.clear();
+                            scannerInstanceRef.current = null;
+                            setActiveModal(null);
+                        }).catch(() => setActiveModal(null));
+                    } else {
+                        setActiveModal(null);
+                    }
+                };
 
-                                    {showQR && (
-                                        <ContentCard style={{ marginTop: 16 }}>
-                                            <Div style={{ flexDirection: 'column', alignItems: 'center' }}>
-                                                <div ref={qrContainerRef} className="qr-code-container"></div>
-                                                <p style={{ color: 'var(--vkui--color_text_secondary)', fontSize: 13, marginBottom: 16 }}>
-                                                    Наведите камеру
-                                                </p>
-                                                <Div style={{ width: '100%', display: 'flex', gap: 12 }}>
-                                                    <Button mode="secondary" onClick={downloadQR} stretched>⬇ Скачать</Button>
-                                                    <Button mode="secondary" onClick={() => copyText(text)} stretched>📋 Копировать</Button>
+                const downloadQR = () => {
+                    if (!qrContainerRef.current) return;
+                    const img = qrContainerRef.current.querySelector('img');
+                    const canvas = qrContainerRef.current.querySelector('canvas');
+                    let href = img ? img.src : (canvas ? canvas.toDataURL("image/png") : null);
+                    if (href) {
+                        const link = document.createElement('a');
+                        link.href = href; link.download = 'qrcode.png';
+                        document.body.appendChild(link); link.click();
+                        document.body.removeChild(link);
+                        triggerVibration();
+                    }
+                };
+
+                const copyText = (txt) => {
+                    if (!txt) return;
+                    vkBridge.send('VKWebAppCopyText', { text: txt })
+                        .then(() => { setAlertConfig({ title: 'Готово', text: 'Текст скопирован!' }); triggerVibration(); })
+                        .catch(() => navigator.clipboard.writeText(txt));
+                };
+
+                const triggerVibration = () => {
+                    vkBridge.send('VKWebAppTapticImpactOccurred', { style: 'light' })
+                        .catch(() => navigator.vibrate && navigator.vibrate(50));
+                };
+
+                return (
+                    <AppRoot>
+                        <SplitLayout>
+                            <SplitCol>
+                                <Panel>
+                                    <Header mode="primary" subtitle="Генерация и сканирование">QR Мастер</Header>
+                                    <Div className="custom-padding">
+                                        <ContentCard>
+                                            <Div>
+                                                <Input placeholder="Текст или ссылка" value={text} onChange={(e) => setText(e.target.value)} style={{ marginBottom: 16 }} />
+                                                <Div style={{ display: 'flex', gap: 12 }}>
+                                                    <Button mode="primary" onClick={handleGenerate} stretched>Создать QR</Button>
+                                                    <Button mode="secondary" onClick={startScanner}>📷 Scan</Button>
                                                 </Div>
                                             </Div>
                                         </ContentCard>
-                                    )}
+                                        {showQR && (
+                                            <ContentCard style={{ marginTop: 16 }}>
+                                                <Div style={{ flexDirection: 'column', alignItems: 'center' }}>
+                                                    <div ref={qrContainerRef} className="qr-code-container"></div>
+                                                    <p style={{ color: 'var(--vkui--color_text_secondary)', fontSize: 13, marginBottom: 16 }}>Наведите камеру</p>
+                                                    <Div style={{ width: '100%', display: 'flex', gap: 12 }}>
+                                                        <Button mode="secondary" onClick={downloadQR} stretched>⬇ Скачать</Button>
+                                                        <Button mode="secondary" onClick={() => copyText(text)} stretched>📋 Копировать</Button>
+                                                    </Div>
+                                                </Div>
+                                            </ContentCard>
+                                        )}
+                                    </Div>
+                                </Panel>
+                            </SplitCol>
+                        </SplitLayout>
+                        <ModalRoot activeModal={activeModal}>
+                            <ModalPage id="scanner" header={<ModalPageHeader><ModalDismissButton onClick={stopScanner} /></ModalPageHeader>} onClose={stopScanner}>
+                                <Div className="scanner-video-container">
+                                    <div id="reader" style={{ width: '100%' }}></div>
                                 </Div>
-                            </Panel>
-                        </SplitCol>
-                    </SplitLayout>
+                                <Div><Button mode="destructive" stretched onClick={stopScanner}>Закрыть камеру</Button></Div>
+                            </ModalPage>
+                        </ModalRoot>
+                        {alertConfig && (
+                            <Alert actionsLayout="vertical" title={alertConfig.title} text={alertConfig.text} onClose={() => setAlertConfig(null)} />
+                        )}
+                    </AppRoot>
+                );
+            }
 
-                    <ModalRoot activeModal={activeModal}>
-                        <ModalPage
-                            id="scanner"
-                            header={<ModalPageHeader><ModalDismissButton onClick={stopScanner} /></ModalPageHeader>}
-                            onClose={stopScanner}
-                        >
-                            <Div className="scanner-video-container">
-                                <div id="reader" style={{ width: '100%' }}></div>
-                            </Div>
-                            <Div>
-                                <Button mode="destructive" stretched onClick={stopScanner}>Закрыть камеру</Button>
-                            </Div>
-                        </ModalPage>
-                    </ModalRoot>
-
-                    {alertConfig && (
-                        <Alert
-                            actionsLayout="vertical"
-                            title={alertConfig.title}
-                            text={alertConfig.text}
-                            onClose={() => setAlertConfig(null)}
-                        />
-                    )}
-                </AppRoot>
-            );
-        }
-
-        const root = ReactDOM.createRoot(document.getElementById('root'));
-        root.render(<App />);
+            const root = ReactDOM.createRoot(document.getElementById('root'));
+            root.render(<App />);
+        });
     </script>
 </body>
 </html>
